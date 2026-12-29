@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milan</title>
+<style>
+:root{--bg:#fff;--ink:#23132b;--line:#b9a9c2;--main:#8a1c5c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1222;--ink:#f6eef8;--line:#6d5877;--main:#c23b86;color-scheme:dark}}
+body{margin:0 auto;max-width:28rem;padding:1.25rem;font:1rem/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+h1{font:700 2.5rem Georgia,serif;margin:.5rem 0}
+input,textarea,button{box-sizing:border-box;width:100%;margin:.35rem 0;padding:.75rem;font:inherit;border-radius:.5rem;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{background:var(--main);color:#fff;border:0}
+label input{width:auto;margin-right:.5rem}
+article{border-bottom:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>Milan</h1>
+<p id="msg" role="status"></p>
+<section id="auth">
+  <input id="email" type="email" placeholder="Email">
+  <input id="pass" type="password" placeholder="Password (kam se kam 8)">
+  <button id="signup">Naya account banayein</button>
+  <button id="login">Login karein</button>
+</section>
+<section id="app" hidden>
+  <input id="name" placeholder="Naam" maxlength="40">
+  <input id="age" type="number" min="18" max="99" placeholder="Umar (18+)">
+  <input id="city" placeholder="Shehar" maxlength="40">
+  <textarea id="bio" placeholder="Apne baare mein" maxlength="300"></textarea>
+  <label><input id="ok" type="checkbox">Meri umar 18+ hai aur meri profile dusre members dekh sakte hain</label>
+  <button id="save">Profile save karein</button>
+  <button id="del">Meri profile hatayein</button>
+  <button id="logout">Logout karein</button>
+  <h2>Members</h2>
+  <div id="list"></div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Yahan apne Supabase project ki URL aur anon/publishable key daalein.
+// service_role / secret key KABHI mat daalein.
+const URL_ = "APNI_PROJECT_URL";
+const KEY = "APNI_ANON_KEY";
+
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+let db, user;
+
+async function show(session){
+  user = session?.user;
+  $("auth").hidden = !!user;
+  $("app").hidden = !user;
+  if(!user) return;
+  const {data, error} = await db.from("profiles").select("*").limit(50);
+  if(error) return say(error.message);
+  const mine = data.find(p => p.id === user.id);
+  for(const f of ["name","age","city","bio"]) $(f).value = mine?.[f] ?? "";
+  $("list").textContent = "";
+  for(const p of data.filter(p => p.id !== user.id)){
+    const a = document.createElement("article");
+    a.textContent = `${p.name}, ${p.age}, ${p.city}. ${p.bio}`;
+    $("list").append(a);
+  }
+  if(!$("list").children.length) $("list").textContent = "Abhi koi aur member nahi hai.";
+}
+
+async function auth(method){
+  const {data, error} = await db.auth[method]({email:$("email").value.trim(), password:$("pass").value});
+  if(error) return say(error.message);
+  say(data.session ? "" : "Email check karke account confirm karein.");
+  show(data.session);
+}
+
+if(URL_.startsWith("APNI")){
+  say("Pehle code mein Supabase URL aur key daalein.");
+}else{
+  db = supabase.createClient(URL_, KEY);
+  db.auth.getSession().then(r => show(r.data.session));
+  $("signup").onclick = () => auth("signUp");
+  $("login").onclick = () => auth("signInWithPassword");
+  $("logout").onclick = async () => { await db.auth.signOut(); say(""); show(null); };
+  $("save").onclick = async () => {
+    const age = Number($("age").value);
+    if(!$("ok").checked || !(age >= 18 && age <= 99)) return say("Umar 18+ honi chahiye aur box tick karein.");
+    const {error} = await db.from("profiles").upsert({id:user.id, name:$("name").value.trim(), age, city:$("city").value.trim(), bio:$("bio").value.trim()});
+    say(error ? error.message : "Profile save ho gayi.");
+    if(!error) show({user});
+  };
+  $("del").onclick = async () => {
+    const {error} = await db.from("profiles").delete().eq("id", user.id);
+    say(error ? error.message : "Profile hata di gayi.");
+    if(!error) show({user});
+  };
+}
+</script>
+</body>
+</html>
