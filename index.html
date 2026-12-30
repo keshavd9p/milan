@@ -55,7 +55,51 @@ $("send").onclick = async () => {
 };
 setInterval(loadChat, 4000);
 </script>
-  <body>
+<script>
+(() => {
+  const gender = document.createElement("select");
+  gender.innerHTML = '<option value="">Aap kaun hain?</option><option value="ladka">Ladka</option><option value="ladki">Ladki</option>';
+  gender.style.cssText = "width:100%;padding:.75rem";
+  const menu = document.createElement("div");
+  menu.hidden = true;
+  $("save").before(gender);
+  $("save").after(menu);
+  $("save").textContent = "Next";
+  const rest = [$("list").previousElementSibling, $("list"), $("who").parentElement];
+  let want = "", owner = "";
+
+  async function apply(){
+    if(owner !== (user?.id || "")){
+      owner = user?.id || ""; want = ""; gender.value = ""; menu.hidden = true;
+    }
+    rest.forEach(e => e.hidden = !want);
+    if(!user) return;
+    const {data} = await db.from("profiles").select("*");
+    if(!data) return;
+    if(!gender.value) gender.value = data.find(p => p.id === user.id)?.gender ?? "";
+    const ok = data.filter(p => want === "dono" || p.gender === want);
+    const texts = new Set(ok.map(p => `${p.name}, ${p.age}, ${p.city}. ${p.bio}`));
+    for(const a of $("list").children) a.hidden = !texts.has(a.firstChild.textContent);
+    for(const o of $("who").options) if(o.value) o.hidden = o.disabled = !ok.some(p => p.id === o.value);
+    if($("who").selectedOptions[0]?.disabled) $("who").value = "";
+  }
+
+  for(const [label, value] of [["Ladki se baat karni hai","ladki"],["Ladke se baat karni hai","ladka"],["Dono se baat karni hai","dono"]])
+    menu.append(button(label, async () => { want = value; await apply(); rest[0].scrollIntoView(); }));
+
+  $("save").onclick = async () => {
+    const age = Number($("age").value);
+    if(!gender.value || !$("ok").checked || !(age >= 18 && age <= 99)) return say("Ladka/Ladki chunein, umar 18+ ho aur box tick karein.");
+    const {error} = await db.from("profiles").upsert({id:user.id, name:$("name").value.trim(), age, city:$("city").value.trim(), bio:$("bio").value.trim(), gender:gender.value});
+    if(error) return say(error.message);
+    await show({user});
+    say("Ab neeche se chunein.");
+    menu.hidden = false;
+  };
+  setInterval(apply, 2000);
+})();
+</script>
+<body>
 <h1>Milan</h1>
 <p id="msg" role="status"></p>
 <section id="auth">
