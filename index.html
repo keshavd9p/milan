@@ -15,7 +15,47 @@ label input{width:auto;margin-right:.5rem}
 article{border-bottom:1px solid var(--line);padding:.75rem 0;overflow-wrap:anywhere}
 </style>
 </head>
-<body>
+<script>
+const box = document.createElement("div");
+box.innerHTML = '<h2>Chat</h2><select id="who" style="width:100%;padding:.75rem"></select><div id="msgs"></div><input id="text" maxlength="500" placeholder="Message likhein"><button id="send">Bhejein</button>';
+$("app").append(box);
+let oldList = "";
+
+async function loadChat(){
+  if(!user) return;
+  const {data:people} = await db.from("profiles").select("id,name").neq("id", user.id);
+  if(!people) return;
+  const list = user.id + JSON.stringify(people);
+  if(list !== oldList){
+    const chosen = $("who").value;
+    $("who").replaceChildren(new Option("Member chunein", ""), ...people.map(p => new Option(p.name, p.id)));
+    $("who").value = people.some(p => p.id === chosen) ? chosen : "";
+    oldList = list;
+  }
+  const other = $("who").value;
+  if(!other) return $("msgs").replaceChildren();
+  const {data, error} = await db.from("messages").select("*").or(`sender.eq.${other},receiver.eq.${other}`).order("id", {ascending:false}).limit(50);
+  if(error) return say(error.message);
+  if($("who").value !== other) return;
+  $("msgs").replaceChildren(...data.reverse().map(m => {
+    const p = document.createElement("p");
+    p.textContent = (m.sender === user.id ? "Aap: " : "Unka: ") + m.text;
+    return p;
+  }));
+}
+
+$("who").onchange = loadChat;
+$("send").onclick = async () => {
+  const receiver = $("who").value, text = $("text").value.trim();
+  if(!receiver || !text) return say("Member chunein aur message likhein.");
+  const {error} = await db.from("messages").insert({receiver, text});
+  if(error) return say(error.message);
+  $("text").value = "";
+  loadChat();
+};
+setInterval(loadChat, 4000);
+</script>
+  <body>
 <h1>Milan</h1>
 <p id="msg" role="status"></p>
 <section id="auth">
